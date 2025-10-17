@@ -6,6 +6,7 @@
 
 ## 2. 技術スタックと依存関係
 - Python 3.11想定（ローカルvenv `myvenv`を利用）。
+- ライブラリは必ず `requirements.txt` に追記してから `pip install -r requirements.txt` を実行する（手動で直接 `pip install` しない）。
 - FastAPI + Uvicorn: APIサーバーと自動ドキュメント。
 - httpx: OpenWeatherMapとのHTTP通信（Step4以降で非同期I/O活用を想定）。
 - Pydantic v2: リクエスト/レスポンススキーマ、設定管理。

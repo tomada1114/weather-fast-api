@@ -6,6 +6,7 @@
 ## Phase 1: 基礎編
 
 ### Step 1: 東京の天気を固定で返す（design.md §4 Phase 1 Step 1）
+- [ ] 必要ライブラリを`requirements.txt`に追記し、`pip install -r requirements.txt`で仮想環境へ導入。
 - [ ] FastAPIアプリの骨組みを作成（`app/main.py`、`routers/weather.py`のひな型）。
 - [ ] `WeatherResponse`モデルを実装（`schemas/weather.py`）。
 - [ ] OpenWeatherMap同期クライアントの初期実装（`services/openweather.py`）。
