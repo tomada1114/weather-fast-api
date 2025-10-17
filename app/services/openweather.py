@@ -2,8 +2,20 @@ from __future__ import annotations
 
 import httpx
 
+from typing import Final
+
 from app.config import Settings
 from app.schemas.weather import WeatherResponse
+
+
+class UnknownCityError(ValueError):
+    """サポート外の都市コードが指定された。"""
+
+
+CITY_ALIAS_MAP: Final[dict[str, str]] = {
+    "tokyo": "Tokyo",
+    "osaka": "Osaka",
+}
 
 
 class OpenWeatherService:
@@ -42,7 +54,16 @@ class OpenWeatherService:
             humidity=payload["main"]["humidity"],
         )
 
+    def fetch_known_city_weather(self, city_code: str) -> WeatherResponse:
+        """事前に定義した都市コードに対応する天気を取得する。"""
+
+        try:
+            mapped_city = CITY_ALIAS_MAP[city_code.lower()]
+        except KeyError as exc:  # pragma: no cover - defensive branch
+            raise UnknownCityError(city_code) from exc
+        return self.fetch_current_weather(mapped_city)
+
     def fetch_tokyo_weather(self) -> WeatherResponse:
         """東京の天気を取得するヘルパー。"""
 
-        return self.fetch_current_weather("Tokyo")
+        return self.fetch_known_city_weather("tokyo")

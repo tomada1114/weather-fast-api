@@ -1,8 +1,8 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.config import Settings, get_settings
 from app.schemas.weather import WeatherResponse
-from app.services.openweather import OpenWeatherService
+from app.services.openweather import OpenWeatherService, UnknownCityError
 
 router = APIRouter(prefix="/weather", tags=["weather"])
 
@@ -20,3 +20,16 @@ def get_tokyo_weather(
     """東京の現在の天気を返す。"""
 
     return service.fetch_tokyo_weather()
+
+
+@router.get("/{city}", response_model=WeatherResponse)
+def get_weather_by_city(
+    city: str,
+    service: OpenWeatherService = Depends(get_openweather_service),
+) -> WeatherResponse:
+    """事前に許可された都市コードの天気を返す。"""
+
+    try:
+        return service.fetch_known_city_weather(city)
+    except UnknownCityError as exc:
+        raise HTTPException(status_code=400, detail=f"Unsupported city: {city}") from exc
