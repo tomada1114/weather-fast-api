@@ -18,51 +18,51 @@ def build_mock_transport(
     return httpx.MockTransport(handler)
 
 
-def test_get_tokyo_weather_success(client):
-    transport = build_mock_transport(
-        200,
-        {
-            "name": "Tokyo",
-            "main": {"temp": 21.5, "humidity": 55},
-            "weather": [{"description": "晴れ"}],
-        },
-        expected_city="Tokyo",
-    )
-    service = OpenWeatherService(Settings(), transport=transport)
-    client.app.dependency_overrides[get_openweather_service] = lambda: service
-
-    response = client.get("/weather/tokyo")
-
-    assert response.status_code == 200
-    assert response.json() == {
-        "city": "Tokyo",
-        "temperature": 21.5,
-        "weather_description": "晴れ",
-        "humidity": 55,
+@pytest.mark.parametrize(
+    (
+        "city_code",
+        "api_city",
+        "temperature",
+        "humidity",
+        "description",
+    ),
+    [
+        ("tokyo", "Tokyo", 21.5, 55, "晴れ"),
+        ("osaka", "Osaka", 18.2, 60, "曇り"),
+        ("sapporo", "Sapporo", -2.3, 70, "雪"),
+        ("nagoya", "Nagoya", 16.0, 65, "薄曇り"),
+        ("fukuoka", "Fukuoka", 19.8, 68, "雨"),
+    ],
+)
+def test_get_supported_city_weather_success(
+    client,
+    city_code,
+    api_city,
+    temperature,
+    humidity,
+    description,
+):
+    payload = {
+        "name": api_city,
+        "main": {"temp": temperature, "humidity": humidity},
+        "weather": [{"description": description}],
     }
-
-
-def test_get_osaka_weather_success(client):
     transport = build_mock_transport(
         200,
-        {
-            "name": "Osaka",
-            "main": {"temp": 18.2, "humidity": 60},
-            "weather": [{"description": "曇り"}],
-        },
-        expected_city="Osaka",
+        payload,
+        expected_city=api_city,
     )
     service = OpenWeatherService(Settings(), transport=transport)
     client.app.dependency_overrides[get_openweather_service] = lambda: service
 
-    response = client.get("/weather/osaka")
+    response = client.get(f"/weather/{city_code}")
 
     assert response.status_code == 200
     assert response.json() == {
-        "city": "Osaka",
-        "temperature": 18.2,
-        "weather_description": "曇り",
-        "humidity": 60,
+        "city": api_city,
+        "temperature": temperature,
+        "weather_description": description,
+        "humidity": humidity,
     }
 
 
@@ -70,10 +70,10 @@ def test_get_unknown_city_returns_400(client):
     service = OpenWeatherService(Settings())
     client.app.dependency_overrides[get_openweather_service] = lambda: service
 
-    response = client.get("/weather/nagoya")
+    response = client.get("/weather/kyoto")
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "Unsupported city: nagoya"
+    assert response.json()["detail"] == "Unsupported city: kyoto"
 
 
 def test_get_tokyo_weather_external_error_is_propagated(client):
