@@ -1,30 +1,49 @@
-# Repository Guidelines
+# FastAPI Weather API ガイド
 
-## Project Structure & Module Organization
-- `app/` は FastAPI 実装の中心です。`main.py` がアプリのエントリーポイント、`routers/` がエンドポイント定義、`services/` が OpenWeatherMap 連携、`schemas/` が Pydantic モデル、`config.py` が設定ローダーです。
-- `tests/` は pytest ベースのユニットテストを配置し、`conftest.py` で共通フィクスチャとモック設定を行います。
-- ドキュメント類はルートに集約 (`requirements.md`, `design.md`, `task.md`, `README.md`) されているため、実装前に参照してください。
+このリポジトリは FastAPI で構築した天気情報 API の学習用プロジェクトです。OpenWeatherMap をバックエンドに利用し、フェーズごとに機能と品質を高めるワークフローに沿って進化させています。
 
-## Build, Test, and Development Commands
-- `python3 -m venv myvenv && source myvenv/bin/activate` — 仮想環境の作成と有効化。
-- `pip install -r requirements.txt` — 依存関係のインストール。新規ライブラリは必ずファイルに追記してから実行します。
-- `uvicorn app.main:app --reload` — ホットリロード付きでローカルサーバーを起動。
-- `pytest` — すべてのユニットテストを実行し、外部 API をモックした状態で検証します。
+## プロジェクト構成
+- `app/main.py` — FastAPI アプリのエントリーポイント。天気ルーター登録と例外ハンドラ初期化を実施。
+- `app/routers/weather.py` — `/weather` 系エンドポイントを定義。依存関係でパラメータ検証を行い、任意都市検索をサポート。
+- `app/services/openweather.py` — OpenWeatherMap への HTTP クライアント。都市コードマッピングと例外変換を担当。
+- `app/errors.py` — 共通例外 (`AppError` 系) と JSON 形式のハンドラ。エラーコード/詳細をログへ出力。
+- `app/schemas/weather.py` — 天気レスポンスモデル。
+- `app/schemas/error.py` — エラーレスポンスモデル。
+- `app/config.py` — `.env` から API キーやタイムアウトを読み込む設定クラス。
+- `tests/` — pytest ベースのテスト群。`tests/test_weather.py` が成功・エラー・ログ検証までカバー。
+- `task.md`, `design.md`, `requirements.md` — タスク管理、設計指針、要件定義のドキュメント。
 
-## Coding Style & Naming Conventions
-- PEP 8 に準拠し、4 スペースインデントと snake_case の変数・関数名、CamelCase の Pydantic モデル名を徹底します。
-- ルーターは機能単位で `app/routers` に分割し、サービス層のメソッドは `fetch_...` などの動詞で開始します。
-- 将来的に `ruff` や `black` を導入する場合でも、まずは `design.md` の指針に従ってください。
+## 現在の主要機能
+- `GET /weather/{city}` — 5 都市（tokyo, osaka, sapporo, nagoya, fukuoka）の現在天気を返却。
+- `GET /weather` — 任意都市と言語コード (`lang`、ISO 639-1 2 文字) を受け取り、OpenWeatherMap からデータ取得。
+- 共通エラーハンドリング — `unknown_city` (400)、`city_not_found` (404)、`external_api_error` (502) などを統一フォーマットで返す。
+- OpenWeatherMap 連携 — `httpx` クライアントで外部 API を呼び出し、`WeatherResponse` にマッピング。
 
-## Testing Guidelines
-- テストは pytest + `httpx.MockTransport` を用いて外部通信を再現しない構成にします。
-- テスト名は `test_<feature>_<scenario>` 形式で、成功・バリデーションエラー・外部 API エラーの各経路を網羅してください。
-- テスト追加時は `pytest` をローカルで実行し、失敗時はログを添えて修正します。
+### エラーレスポンス例
+```json
+{
+  "error": "city_not_found",
+  "message": "指定された都市は見つかりませんでした。",
+  "detail": {
+    "city": "Atlantis",
+    "lang": "ja",
+    "status_code": 404,
+    "response": {"cod": "404", "message": "city not found"}
+  }
+}
+```
 
-## Commit & Pull Request Guidelines
-- コミットメッセージは Conventional Commits（例: `feat: add forecast endpoint`, `fix: handle invalid city`）を採用します。
-- PR では関連 Step (`task.md`) を参照し、概要・テスト結果 (`pytest` の出力や手動確認)・影響範囲を記載します。必要に応じてスクリーンショットや API レスポンス例を添付してください。
+## 開発とテスト
+- 仮想環境: `python3 -m venv myvenv && source myvenv/bin/activate`
+- 依存関係: `pip install -r requirements.txt`
+- 開発サーバー: `uvicorn app.main:app --reload`
+- テスト: `pytest`（外部 API は `httpx.MockTransport` でモック）
 
-## Security & Configuration Tips
-- API キーなどの秘密情報は `.env` に格納し、`app/config.py` の Pydantic Settings から読み込みます。
-- httpx クライアントはタイムアウト設定済みですが、機能追加時はレート制限やリトライ戦略を忘れずに検討してください。
+## 品質と運用のポイント
+- 実装は `design.md` の各 Phase/Step に沿って進め、進捗は `task.md` で管理。
+- 例外は抑え込まず `AppError` 系へ変換し、`ErrorResponse` を返す。
+- テストではバリデーション、多言語、エラー時のログ (`caplog`) まで確認。
+- API キー等の機密情報は `.env` 管理とし、リポジトリへコミットしない。
+
+本ドキュメントは Phase 2 Step 5 まで実装済みの最新状態を反映しています。今後の拡張（予報機能など）は `design.md` の次フェーズを参照してください。
+

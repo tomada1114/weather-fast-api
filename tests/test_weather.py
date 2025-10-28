@@ -71,17 +71,24 @@ def test_get_supported_city_weather_success(
     }
 
 
-def test_get_unknown_city_returns_400(client):
+def test_get_unknown_city_returns_400(client, caplog):
+    caplog.set_level("ERROR", logger="app.errors")
     service = OpenWeatherService(Settings())
     client.app.dependency_overrides[get_openweather_service] = lambda: service
 
     response = client.get("/weather/kyoto")
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "Unsupported city: kyoto"
+    assert response.json() == {
+        "error": "unknown_city",
+        "message": "指定された都市コードはサポートされていません。",
+        "detail": {"city_code": "kyoto"},
+    }
+    assert any(record.error_code == "unknown_city" for record in caplog.records)
 
 
-def test_get_tokyo_weather_external_error_is_propagated(client):
+def test_get_tokyo_weather_external_error_returns_unified_response(client, caplog):
+    caplog.set_level("ERROR", logger="app.errors")
     transport = build_mock_transport(
         502,
         {"cod": 502, "message": "bad gateway"},
@@ -90,10 +97,13 @@ def test_get_tokyo_weather_external_error_is_propagated(client):
     service = OpenWeatherService(Settings(), transport=transport)
     client.app.dependency_overrides[get_openweather_service] = lambda: service
 
-    with pytest.raises(httpx.HTTPStatusError) as exc_info:
-        client.get("/weather/tokyo")
+    response = client.get("/weather/tokyo")
 
-    assert "502" in str(exc_info.value)
+    assert response.status_code == 502
+    body = response.json()
+    assert body["error"] == "external_api_error"
+    assert body["detail"]["status_code"] == 502
+    assert any(record.error_code == "external_api_error" for record in caplog.records)
 
 
 def test_get_weather_query_success_default_lang(client):
@@ -164,3 +174,31 @@ def test_get_weather_query_blank_city_returns_422(client):
     assert response.status_code == 422
     detail = response.json()["detail"]
     assert any(error["loc"][-1] == "city" for error in detail)
+
+
+def test_get_weather_query_city_not_found_returns_404(client, caplog):
+    caplog.set_level("ERROR", logger="app.errors")
+    payload = {"cod": "404", "message": "city not found"}
+    transport = build_mock_transport(
+        404,
+        payload,
+        expected_city="Atlantis",
+    )
+    service = OpenWeatherService(Settings(), transport=transport)
+    client.app.dependency_overrides[get_openweather_service] = lambda: service
+
+    response = client.get("/weather", params={"city": "Atlantis"})
+
+    assert response.status_code == 404
+    body = response.json()
+    assert body == {
+        "error": "city_not_found",
+        "message": "指定された都市は見つかりませんでした。",
+        "detail": {
+            "city": "Atlantis",
+            "lang": "ja",
+            "status_code": 404,
+            "response": payload,
+        },
+    }
+    assert any(record.error_code == "city_not_found" for record in caplog.records)

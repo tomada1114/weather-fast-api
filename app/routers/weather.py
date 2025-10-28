@@ -1,13 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, Path, Query
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from app.config import Settings, get_settings
+from app.errors import UnknownCityError
 from app.schemas.weather import WeatherResponse
 from app.services.openweather import (
     OpenWeatherService,
     SUPPORTED_CITY_CODES,
-    UnknownCityError,
 )
 
 router = APIRouter(prefix="/weather", tags=["weather"])
@@ -89,7 +89,4 @@ def get_weather_by_city(
 ) -> WeatherResponse:
     """事前に許可された都市コード（tokyo/osaka/sapporo/nagoya/fukuoka）の天気を返す。"""
 
-    try:
-        return service.fetch_known_city_weather(city)
-    except UnknownCityError as exc:
-        raise HTTPException(status_code=400, detail=f"Unsupported city: {city}") from exc
+    return service.fetch_known_city_weather(city)
