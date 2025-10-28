@@ -7,12 +7,17 @@ from app.services.openweather import OpenWeatherService
 
 
 def build_mock_transport(
-    status_code: int, json_data: dict, *, expected_city: str
+    status_code: int,
+    json_data: dict,
+    *,
+    expected_city: str,
+    expected_lang: str = "ja",
 ) -> httpx.MockTransport:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.method == "GET"
         assert request.url.path.endswith("/weather")
         assert request.url.params["q"] == expected_city
+        assert request.url.params["lang"] == expected_lang
         return httpx.Response(status_code, json=json_data)
 
     return httpx.MockTransport(handler)
@@ -89,3 +94,73 @@ def test_get_tokyo_weather_external_error_is_propagated(client):
         client.get("/weather/tokyo")
 
     assert "502" in str(exc_info.value)
+
+
+def test_get_weather_query_success_default_lang(client):
+    payload = {
+        "name": "Kyoto",
+        "main": {"temp": 23.4, "humidity": 48},
+        "weather": [{"description": "晴天"}],
+    }
+    transport = build_mock_transport(
+        200,
+        payload,
+        expected_city="Kyoto",
+    )
+    service = OpenWeatherService(Settings(), transport=transport)
+    client.app.dependency_overrides[get_openweather_service] = lambda: service
+
+    response = client.get("/weather", params={"city": "Kyoto"})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "city": "Kyoto",
+        "temperature": 23.4,
+        "weather_description": "晴天",
+        "humidity": 48,
+    }
+
+
+def test_get_weather_query_with_language_parameter(client):
+    payload = {
+        "name": "Berlin",
+        "main": {"temp": 12.0, "humidity": 70},
+        "weather": [{"description": "clear sky"}],
+    }
+    transport = build_mock_transport(
+        200,
+        payload,
+        expected_city="Berlin",
+        expected_lang="en",
+    )
+    service = OpenWeatherService(Settings(), transport=transport)
+    client.app.dependency_overrides[get_openweather_service] = lambda: service
+
+    response = client.get("/weather", params={"city": "Berlin", "lang": "EN"})
+
+    assert response.status_code == 200
+    assert response.json()["weather_description"] == "clear sky"
+
+
+def test_get_weather_query_invalid_lang_returns_422(client):
+    response = client.get("/weather", params={"city": "Kyoto", "lang": "jpn"})
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert any(error["loc"][-1] == "lang" for error in detail)
+
+
+def test_get_weather_query_missing_city_returns_422(client):
+    response = client.get("/weather")
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert any(error["loc"][-1] == "city" for error in detail)
+
+
+def test_get_weather_query_blank_city_returns_422(client):
+    response = client.get("/weather", params={"city": "   "})
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert any(error["loc"][-1] == "city" for error in detail)
