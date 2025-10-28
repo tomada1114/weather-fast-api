@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from app.config import Settings, get_settings
 from app.errors import UnknownCityError
+from app.schemas.comparison import ComparisonRequest, ComparisonResponse
 from app.schemas.weather import WeatherResponse
 from app.services.openweather import (
     OpenWeatherService,
@@ -90,3 +91,14 @@ def get_weather_by_city(
     """事前に許可された都市コード（tokyo/osaka/sapporo/nagoya/fukuoka）の天気を返す。"""
 
     return service.fetch_known_city_weather(city)
+
+
+@router.post("/compare", response_model=ComparisonResponse)
+async def compare_weather(
+    request: ComparisonRequest,
+    service: OpenWeatherService = Depends(get_openweather_service),
+) -> ComparisonResponse:
+    """複数都市の現在の天気を比較して返す。"""
+
+    success, errors = await service.compare_cities_weather(request.cities, lang=request.lang)
+    return ComparisonResponse(cities=success, errors=errors)
