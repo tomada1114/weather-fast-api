@@ -15,7 +15,11 @@ class UnknownCityError(ValueError):
 CITY_ALIAS_MAP: Final[dict[str, str]] = {
     "tokyo": "Tokyo",
     "osaka": "Osaka",
+    "sapporo": "Sapporo",
+    "nagoya": "Nagoya",
+    "fukuoka": "Fukuoka",
 }
+SUPPORTED_CITY_CODES: Final[tuple[str, ...]] = tuple(CITY_ALIAS_MAP.keys())
 
 
 class OpenWeatherService:
